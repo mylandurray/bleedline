@@ -122,11 +122,15 @@
   .hint { color: var(--muted); font-size: 12px; margin: 0; }
   .hint:empty, [hidden] { display: none !important; }
   body:not(.has-files) #preview, body:not(.has-files) #addBtn, body:not(.has-files) #notice { display: none; }
-  dialog { max-width: min(620px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 20px 24px; }
+  dialog { max-width: min(600px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 18px 22px; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
-  dialog h2 { margin-top: 0; }
-  dialog h3 { margin-bottom: 4px; }
-  dialog p, dialog li { color: var(--ink); }
+  dialog h2 { margin: 0 0 8px; font-size: 17px; }
+  dialog h3 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+  dialog p { margin: 6px 0; color: var(--ink); }
+  dialog ul, dialog ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+  dialog li { color: var(--ink); }
+  .dlg-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .dlg-foot .hint { margin-right: auto; }
   kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 12px; }
   #news { width: min(520px, calc(100vw - 32px)); }
   #newsList { max-height: 60vh; overflow: auto; }
@@ -217,106 +221,33 @@
 </main>
 
 <dialog id="help">
-  <h2>Bleedline — help</h2>
-  <p>Adds bleed and trim marks to finished-size artwork, like Acrobat's <em>Add Bleed</em>.
-     Everything runs in this page; files never leave your PC.</p>
-  <h3>Using it</h3>
-  <ol>
-    <li>Set the bleed and trim-mark options on the left (see the sections below for details on each option).</li>
-    <li>Drop one or more PDF, JPG or PNG files on the big drop area (or click it). Once files are loaded, drop more
-        anywhere on the page or use <strong>+ Add files</strong>.</li>
-    <li>Each file is processed straight away and shown in the preview, two pages side by side (switch to
-        <em>1 page</em> above the preview; ◀ ▶ or the arrow keys turn pages). <strong>Open full view</strong> opens it
-        in the browser's PDF viewer to zoom or print. Click <strong>Download</strong> to save
-        <em>name</em>_bleed.pdf. Click a file in the list to preview it. The top bar shows the selected file's
-        artwork size as supplied, the trim it gets, and the final size with bleed.</li>
-    <li>Changing a setting re-processes all loaded files; changing a trim size re-processes only the selected file. A setting that isn't valid (empty, negative, or zero where it
-        must be more) is outlined in red and nothing is processed until it's fixed.</li>
-  </ol>
-  <h3>Bleed modes</h3>
+  <h2>Bleedline — Help</h2>
+  <p>Adds bleed and registration trim marks to finished-size PDF, JPG or PNG artwork. Everything runs locally in this page; files never leave your PC.</p>
+  <h3>Quick start</h3>
   <ul>
-    <li><strong>Mirror</strong> reflects the outer edge of the artwork outward by the bleed amount. Best for photos,
-        gradients and textures. Note that text or logos close to the edge are mirrored into the bleed too.</li>
-    <li><strong>Stretch</strong> takes a thin sliver from each edge (the <em>Edge strip</em> width) and stretches it
-        across the bleed. Best for flat colours and backgrounds; avoids mirrored text. Corners use the corner sliver.</li>
+    <li>Drop files onto the page (or click <strong>+ Add files</strong>). Click a file to preview it; <strong>◀ / ▶</strong> or arrow keys turn pages, and <strong>Open full view</strong> opens the real PDF to zoom or print.</li>
+    <li>Changing bleed or mark settings re-runs all files; <strong>Trim size</strong> applies to the selected file only.</li>
+    <li>Click <strong>Download</strong> to save <em>name</em>_bleed.pdf. Always check the downloaded PDF before printing.</li>
   </ul>
-  <h3>Warnings</h3>
-  <p>Anything that needs a check is listed in amber under the file. Read these before sending to print, especially:</p>
+  <h3>Options</h3>
   <ul>
-    <li><strong>No TrimBox</strong> (or a TrimBox the same as the page, which means no trim was set): the trim is taken from crop marks on the page if there are any, otherwise the page
-        size is used. If the file already includes bleed but has no marks, that will be wrong: use
-        <em>Trim size › Custom</em>. Files that look like a standard size plus bleed are flagged. If only 7 of the 8
-        marks were found, the warning says so; check the trim size.</li>
-    <li><strong>Too complex / more than one set of crop marks</strong>: the crop marks couldn't be read safely, so the
-        page size is used. Set the trim by hand under <em>Trim size › Custom</em>.</li>
-    <li><strong>Printable annotations not included</strong>: stamps, comments or filled-in form fields set to print are
-        left out. Flatten them in Acrobat first if they should print.</li>
-    <li><strong>Layers</strong>: layers are kept with the same on/off settings as the original.</li>
-    <li><strong>Artwork stops short of the trim</strong> (or has a thin line along it): after the PDF is made, a strip
-        just inside each trim edge is checked at high resolution. A background that ends a hair before the trim leaves a
-        white gap the original hides, but mirroring doubles it (stretching widens it), so it can show as a white
-        line at the cut. The file isn't changed; fix the original artwork, or check the proof closely. The check
-        takes a moment, so this warning can appear a little after the file is ready.</li>
+    <li><strong>Mirror / Stretch:</strong> <em>Mirror</em> reflects the artwork edge (best for photos and gradients). <em>Stretch</em> extends a thin <em>Edge strip</em> (best for flat colour; avoids mirrored text).</li>
+    <li><strong>Keep existing bleed:</strong> Uses existing artwork beyond a PDF's TrimBox when all four sides have enough bleed.</li>
+    <li><strong>Trim size (Auto / Custom):</strong> <em>Auto</em> uses the PDF's TrimBox, else clear-cut crop marks, else the page size. <em>Custom</em> centres the size you enter and replaces anything outside it.</li>
+    <li><strong>Images:</strong> Placed at their saved DPI (prompted if missing), rotated to match EXIF, keeping embedded colour profiles.</li>
   </ul>
-  <h3>Size check</h3>
-  <p>Before anything is made, pages that are the same size in the file must all get the same trim. If one page
-     would be cut to a different size (say a stray TrimBox, or crop marks found on only one page), the file is
-     refused with a message naming the page. Check the file, or set the trim under <em>Trim size › Custom</em>.
-     Pages of different sizes may have different trims. You also get a warning if the trim is much smaller than the
-     artwork, or was found in different ways on different pages. After the PDF is made it is read back to confirm
-     every page has the trim and bleed it should.</p>
-  <p>Password-protected or damaged PDFs are refused rather than risk a broken output. So are arithmetic-coded and 12-bit
-     JPEGs, which most RIPs can't read: re-save them as a normal JPEG.</p>
-  <h3>What you get</h3>
+  <h3>Output &amp; warnings</h3>
   <ul>
-    <li>A PDF the size of trim + bleed + room for the marks. TrimBox and BleedBox are set, so imposition
-        software and preflight pick up the trim correctly.</li>
-    <li>PDF page content, fonts and images are copied unchanged (byte-for-byte for single-stream pages; multi-part page
-        content is joined and recompressed losslessly), not rasterised. Nothing inside the trim is changed, scaled
-        or moved. PDF viewers, including the preview, can show faint lines where the bleed meets the artwork; they
-        don't print. <strong>Hide lines in the preview</strong> (under the settings) smooths out those
-        one-pixel lines in the preview panel's picture only. The PDF itself is never changed: the download and
-        <em>Open full view</em> are the real output.
-        The preview is a guide: check the downloaded PDF before it goes to print.</li>
-    <li>Output intent (PDF/X profile), XMP metadata, document info, transparency settings and layers are carried over.
-        The XMP gets a new instance ID and modification date, since the output is a new file.</li>
-    <li>PDF/X and PDF/A files keep their claim: the output keeps the source's PDF version, and for PDF/X-1a, PDF/X-3
-        and PDF/A-1 it is saved without object streams or transparency. You'll get a warning to re-verify the file in
-        Acrobat Preflight before sending it, because Bleedline can't fully check conformance itself.</li>
-    <li>Trim marks are drawn in registration colour (separation <em>All</em>, so they print on every plate including
-        spots), at the offset you set. They may sit in the bleed, which is trimmed off, but never inside the trim.</li>
+    <li><strong>Lossless PDFs:</strong> Page content, fonts, images, layers, output intent and PDF/X or PDF/A claims are kept unchanged, with TrimBox/BleedBox and registration (<em>All</em>) marks set. Re-verify PDF/X or PDF/A files in Acrobat Preflight.</li>
+    <li><strong>Preview seams:</strong> Faint lines where bleed meets artwork are viewer-only and don't print; <em>Hide lines in the preview</em> only smooths the preview.</li>
+    <li><strong>Amber warnings:</strong> Check before printing — e.g. missing/ambiguous trim marks, printable annotations left out (flatten in Acrobat first), or artwork stopping a hair short of the trim (can mirror as a white line).</li>
+    <li><strong>Refused files:</strong> Password-protected or damaged PDFs, arithmetic-coded or 12-bit JPEGs, and same-size pages that resolve to different trims (use <em>Trim size › Custom</em> to override).</li>
   </ul>
-  <h3>Notes</h3>
-  <ul>
-    <li><strong>Trim size › Auto</strong> uses the PDF's TrimBox if it has one (a TrimBox the same as the page counts as
-        none). Otherwise it looks for printer's crop marks on the page (short lines at each corner extending the trim
-        edges) and uses the rectangle they mark; failing that, the CropBox / page size. Page rotation is honoured.
-        Multi-page PDFs are processed page by page.
-        Crop marks are only trusted when it's clear-cut: at least 7 of the 8 marks, thin (1.5 pt or less), out in the
-        margin within 25 mm of each corner, nothing drawn along the trim edges themselves (so table borders and die
-        lines aren't mistaken for marks), and a trim covering at least half the page, roughly centred. Marks on hidden
-        layers don't count. With crop marks plus bleed marks, the inner set is the trim. Anything doubtful (two
-        different sets, or a page too complex to check) falls back to the page size with a warning.</li>
-    <li><strong>Trim size › Custom</strong> uses the width × height you enter (as the artwork appears on screen),
-        centred on the page or image. Anything outside it, such as existing bleed or marks, is replaced by the new
-        bleed. The trim size applies to the <em>selected file</em> only: click a file in the list to see or change its
-        trim. Each file keeps its own setting, and new files start on <em>Auto</em>. Switching to <em>Custom</em>
-        fills in the selected file's current trim. Trim sizes aren't saved, so the next time the page is opened
-        everything starts on <em>Auto</em>.</li>
-    <li>The artwork should be <em>finished size with no bleed</em>. If a PDF already has bleed and a TrimBox,
-        the existing bleed is kept when there is enough of it (see below), otherwise it is replaced.</li>
-    <li><strong>Keep existing bleed</strong> (on by default): when a PDF page has a real
-        TrimBox and its artwork (BleedBox, else the page) reaches at least the bleed amount beyond the trim on all four
-        sides, that artwork is used as the bleed, cut to the bleed size, instead of mirroring. Nothing is flipped or
-        pieced together, so there are no seams. It isn't used when the trim comes from crop marks or <em>Custom</em>.
-        If only some sides have enough, the bleed is mirrored and a warning says so.</li>
-    <li>Images are placed at the dpi saved in the file. If an image has none, you're asked for one under the file
-        (filled in with the last dpi you entered). Images are turned to match the camera orientation tag, and keep their embedded colour profile. JPEG data is embedded unchanged; PNGs are
-        embedded losslessly (greyscale, 16-bit and indexed stay as they are). PNGs with transparency are decoded to
-        8-bit RGB with an alpha mask, and you'll get a warning if that changes anything.</li>
-  </ul>
-  <p class="hint">Build /*BUILD*/</p>
-  <p><kbd>F1</kbd> or <kbd>?</kbd> opens this help. <button id="newsAll">What's new</button> <button id="helpClose">Close</button></p>
+  <div class="dlg-foot">
+    <span class="hint">Build /*BUILD*/ · <kbd>F1</kbd> or <kbd>?</kbd> opens help</span>
+    <button id="newsAll">What's new</button>
+    <button id="helpClose" class="primary">Close</button>
+  </div>
 </dialog>
 
 <!-- What's new: shown once per browser when there are notes it hasn't seen. Entries are in the script below. -->
@@ -924,6 +855,9 @@ const Preview = (() => {
   // entries go at the top. Each browser sees the entries it hasn't seen once, on opening the page; a browser that
   // has never seen any gets the newest only.
   const NOTES = [
+    { id: '2026-12-03-2', date: '3 Dec 2026', items: [
+      'Shorter, easier-to-scan Help dialog.',
+    ] },
     { id: '2026-12-03', date: '3 Dec 2026', items: [
       'Keyboard access: the drop area, Mirror/Stretch, Auto/Custom, 1/2-page switches and file list can now all be reached and used from the keyboard.',
       'Narrow windows, phones and 200% zoom now fit the screen without horizontal scrolling.',
