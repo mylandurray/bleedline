@@ -6,14 +6,16 @@
 <title>Bleedline</title>
 <style>
   :root {
+    color-scheme: light dark;
     --bg: #f4f5f7; --panel: #fff; --ink: #1d2330; --muted: #677085; --line: #d9dde5;
-    --accent: #0a66d8; --accent-ink: #fff; --ok: #1a8a4a; --err: #c0392b; --warn: #a15c00; --drop: #eaf2fd;
+    --accent: #0a66d8; --accent-btn: #0a66d8; --accent-ink: #fff; --ok: #1a8a4a; --err: #c0392b; --warn: #a15c00; --drop: #eaf2fd;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #15181e; --panel: #1e222a; --ink: #e6e9ef; --muted: #98a0b3; --line: #343a46;
-      --accent: #4c94f0; --drop: #1d2a3d; --warn: #f0b350; }
+    :root { --bg: #15181e; --panel: #1e222a; --ink: #e6e9ef; --muted: #a7afc0; --line: #343a46;
+      --accent: #6aa8ff; --accent-btn: #1d66c2; --err: #f2746b; --drop: #1c2c42; --warn: #f0b350; }
   }
   * { box-sizing: border-box; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   body { margin: 0; font: 14px/1.4 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink);
     display: flex; flex-direction: column; height: 100vh; }
   #notice { padding: 6px 20px; font-size: 13px; text-align: center; color: var(--warn);
@@ -28,10 +30,19 @@
   #trimInfo strong { color: var(--ink); font-size: 15px; }
   #trimInfo .arrow { color: var(--muted); }
   #trimInfo .pages { font-size: 12px; }
-  @media (max-width: 800px) { header { grid-template-columns: 1fr auto; } #trimInfo { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; } }
-  main { display: grid; grid-template-columns: 260px 1fr; gap: 16px; padding: 16px 20px; flex: 1; min-height: 0; }
-  @media (max-width: 800px) { body { height: auto; } main { grid-template-columns: 1fr; } }
-  .sidecol { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+  @media (max-width: 800px) {
+    header { grid-template-columns: 1fr auto; padding: 8px 12px; }
+    #trimInfo { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-start; gap: 4px 10px; }
+  }
+  main { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; padding: 16px 20px; flex: 1; min-height: 0; }
+  @media (max-width: 800px) {
+    body { height: auto; }
+    main { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+    input[type=number] { font-size: 16px; }
+    #stage { min-height: 360px; }
+    #pvPages { min-height: 300px; }
+  }
+  .sidecol { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; overflow: auto; }
   .side { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 14px; }
   .note { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--muted);
     display: grid; gap: 8px; }
@@ -39,10 +50,9 @@
   .note label.check { color: var(--ink); font-size: 13px; }
   fieldset { border: 0; margin: 0; padding: 10px 0 12px; display: grid; gap: 8px; min-width: 0; }
   fieldset + fieldset { border-top: 1px solid var(--line); }
-  legend { float: left; width: 100%; padding: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em;
-    text-transform: uppercase; color: var(--muted);
+  legend { float: left; width: 100%; padding: 0; font-size: 12px; font-weight: 600; color: var(--muted);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  legend #trimFor { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  legend #trimFor { font-weight: 400; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .unit { color: var(--muted); margin-left: 4px; display: inline-block; min-width: 22px; }
   label.check { display: flex; align-items: center; gap: 7px; cursor: pointer; }
@@ -55,63 +65,70 @@
   input:disabled, fieldset:disabled .seg { opacity: .45; }
   input.bad { border-color: var(--err); outline: 1px solid var(--err); }
   .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .seg label { flex: 1; text-align: center; padding: 4px 0; cursor: pointer; }
-  .seg input { display: none; }
+  .seg label { position: relative; flex: 1; text-align: center; padding: 4px 0; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
   .seg input:checked + span { color: var(--accent); font-weight: 600; }
   .seg label:has(input:checked) { background: var(--drop); }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 5px; }
   button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
     padding: 5px 12px; border-radius: 6px; cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--accent-btn); color: var(--accent-ink); border-color: var(--accent-btn); }
   button.dl { display: inline-flex; align-items: center; gap: 7px; padding: 6px 16px; font-weight: 600;
     border-radius: 7px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
   button.dl svg { width: 16px; height: 16px; }
   button.dl:hover:not(:disabled) { filter: brightness(1.1); }
-  button.dl:disabled { background: var(--line); border-color: var(--line); color: var(--muted); box-shadow: none; cursor: default; }
+  button.dl:disabled { background: var(--line); border-color: var(--line); color: var(--muted); box-shadow: none; opacity: 1; cursor: default; }
   button.rm { border: 0; background: none; color: var(--muted); font-size: 16px; padding: 4px 8px; }
   button.rm:hover { color: var(--err); }
-  .work { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-  #stage { flex: 1; position: relative; min-height: 400px; display: flex; }
-  #drop { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-    border: 2px dashed var(--line); border-radius: 8px; color: var(--muted); cursor: pointer; background: var(--panel); z-index: 1; }
+  .work { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+  #stage { flex: 1; position: relative; min-height: 400px; min-width: 0; display: flex; }
+  #drop { position: absolute; inset: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    border: 2px dashed var(--line); border-radius: 8px; color: var(--muted); cursor: pointer; background: var(--panel); z-index: 1; padding: 16px; font: inherit; }
   #drop svg { width: 40px; height: 40px; color: var(--accent); margin-bottom: 4px; }
   #drop strong { color: var(--ink); font-size: 17px; }
   #drop:hover, #drop.over { border-color: var(--accent); background: var(--drop); color: var(--ink); }
   body.has-files #drop:not(.over) { display: none; }
-  #list { display: grid; gap: 6px; max-height: 260px; overflow: auto; flex-shrink: 0; }
+  #undoBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 12px;
+    border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13px; color: var(--muted); }
+  #undoBar .actions { display: flex; gap: 6px; }
+  #undoBar button { padding: 3px 10px; font-size: 13px; }
+  #list { display: grid; gap: 6px; max-height: 260px; overflow: auto; flex-shrink: 0; min-width: 0; }
   #list:empty { display: none; }
   .item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line);
-    border-radius: 6px; background: var(--panel); cursor: pointer; }
+    border-radius: 6px; background: var(--panel); }
   .item.sel { border-color: var(--accent); }
-  .item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .name { flex: 1; min-width: 120px; border: 0; background: none; padding: 2px 0; text-align: left;
+    color: var(--ink); font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .meta { color: var(--muted); font-size: 12px; }
   .item .meta.err { color: var(--err); }
   .item ul.warn { flex-basis: 100%; margin: 2px 0 0; padding-left: 18px; font-size: 12px; color: var(--warn); }
   .item ul.warn:empty { display: none; }
-  .item .ask { flex-basis: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px;
+  .item .ask { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px;
     background: var(--drop); color: var(--ink); }
   .item .ask input { width: 72px; }
   #preview { flex: 1; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px;
     background: var(--panel); overflow: hidden; }
-  #pvBar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
-  #pvBar .grow { flex: 1; }
+  #pvBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  #pvBar .grow { flex: 1; min-width: 8px; }
   #pvBar button { padding: 3px 10px; }
   #pvBar .seg label { padding: 3px 10px; white-space: nowrap; }
-  #pvLabel { color: var(--muted); min-width: 120px; text-align: center; }
-  #pvPages { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 16px;
+  #pvLabel { color: var(--muted); min-width: 100px; text-align: center; }
+  #pvPages { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 16px;
     background: #525659; overflow: hidden; }
-  #pvPages canvas { background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
+  #pvPages canvas { background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); max-width: 100%; max-height: 100%; }
   #pvPages .msg { color: #e6e9ef; }
   #previewFrame { flex: 1; width: 100%; border: 0; }
   .hint { color: var(--muted); font-size: 12px; margin: 0; }
   .hint:empty, [hidden] { display: none !important; }
-  body:not(.has-files) #preview, body:not(.has-files) #addBtn { display: none; }
-  dialog { max-width: 620px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 20px 24px; }
+  body:not(.has-files) #preview, body:not(.has-files) #addBtn, body:not(.has-files) #notice { display: none; }
+  dialog { max-width: min(620px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 20px 24px; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h2 { margin-top: 0; }
   dialog h3 { margin-bottom: 4px; }
   dialog p, dialog li { color: var(--ink); }
   kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 12px; }
-  #news { width: 520px; }
+  #news { width: min(520px, calc(100vw - 32px)); }
   #newsList { max-height: 60vh; overflow: auto; }
   #newsList h3 { font-size: 14px; color: var(--muted); margin-top: 12px; }
   #newsList ul { margin: 0; padding-left: 20px; }
@@ -168,13 +185,17 @@
   </div>
 
   <div class="work">
+    <div id="undoBar" role="status" hidden>
+      <span id="undoMsg"></span>
+      <span class="actions"><button type="button" id="undoBtn">Undo</button><button type="button" id="undoDismiss" aria-label="Dismiss">✕</button></span>
+    </div>
     <div id="list"></div>
     <div id="stage">
-      <div id="drop">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-5 5 5-5 5 5M5 20h14"/></svg>
+      <button type="button" id="drop">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m-5 5 5-5 5 5M5 20h14"/></svg>
         <strong>Drop PDF, JPG or PNG files here</strong>
         <span>or click to choose</span>
-      </div>
+      </button>
       <div id="preview">
         <div id="pvBar">
           <button id="pvPrev" title="Previous pages (←)" aria-label="Previous pages">◀</button>
@@ -201,7 +222,7 @@
      Everything runs in this page; files never leave your PC.</p>
   <h3>Using it</h3>
   <ol>
-    <li>Set the bleed and trim-mark options on the left. Hover over an option for a short explanation.</li>
+    <li>Set the bleed and trim-mark options on the left (see the sections below for details on each option).</li>
     <li>Drop one or more PDF, JPG or PNG files on the big drop area (or click it). Once files are loaded, drop more
         anywhere on the page or use <strong>+ Add files</strong>.</li>
     <li>Each file is processed straight away and shown in the preview, two pages side by side (switch to
@@ -612,12 +633,16 @@ const Preview = (() => {
       const entry = { file, kind, trim: { mode: 'auto' }, run: 0, urlRun: 0 };
       entry.el = document.createElement('div');
       entry.el.className = 'item';
-      entry.el.innerHTML = '<span class="name"></span><span class="meta"></span><button class="primary dl" title="Download the PDF with bleed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download</button><button class="rm" title="Remove">✕</button><ul class="warn"></ul>' +
-        '<div class="ask" hidden><span>No dpi saved in this image. Place it at</span><input type="number" min="1" step="1" aria-label="dpi"><span>dpi</span><button class="primary">Use</button></div>';
-      entry.el.querySelector('.name').textContent = file.name;
+      entry.el.innerHTML = '<button type="button" class="name"></button><span class="meta"></span><button type="button" class="primary dl" title="Download the PDF with bleed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download</button><button type="button" class="rm" title="Remove"><span aria-hidden="true">✕</span></button><ul class="warn"></ul>' +
+        '<div class="ask" hidden><span>No dpi saved in this image. Place it at</span><input type="number" min="1" step="1" aria-label="dpi"><span>dpi</span><button type="button" class="primary">Use</button></div>';
+      const nameBtn = entry.el.querySelector('button.name');
+      nameBtn.textContent = file.name;
+      nameBtn.title = file.name;
       const dl = entry.el.querySelector('button.dl'), rm = entry.el.querySelector('button.rm');
+      rm.setAttribute('aria-label', 'Remove ' + file.name);
       dl.onclick = (e) => { e.stopPropagation(); download(entry); };
       rm.onclick = (e) => { e.stopPropagation(); remove(entry); };
+      nameBtn.onclick = (e) => { e.stopPropagation(); select(entry); };
       entry.el.onclick = () => select(entry);
       const ask = entry.el.querySelector('.ask'), dpiIn = ask.querySelector('input');
       const useDpi = () => {
@@ -739,7 +764,15 @@ const Preview = (() => {
 
   function select(entry) {
     selected = entry;
-    for (const f of files) f.el.classList.toggle('sel', f === entry);
+    for (const f of files) {
+      const active = f === entry;
+      f.el.classList.toggle('sel', active);
+      const btn = f.el.querySelector('button.name');
+      if (btn) {
+        if (active) btn.setAttribute('aria-current', 'true');
+        else btn.removeAttribute('aria-current');
+      }
+    }
     entryToPanel(); syncUi(); checkOpts();
     showPreview(entry);
   }
@@ -753,18 +786,25 @@ const Preview = (() => {
     const b = 2 * entry.opts.bleedMm; // what the output was made with, not the live field
     const p = entry.pages[0];
     const mixed = entry.pages.some((q) => Math.abs(q.wMm - p.wMm) > 0.05 || Math.abs(q.hMm - p.hMm) > 0.05);
-    const add = (cls, text, title) => {
+    const add = (cls, text, title, arrow) => {
       const s = document.createElement(cls === 'strong' ? 'strong' : 'span');
       if (cls !== 'strong') s.className = cls;
       s.textContent = text;
       if (title) s.title = title;
-      el.append(s);
+      if (arrow) {
+        const w = document.createElement('span');
+        w.style.whiteSpace = 'nowrap';
+        const a = document.createElement('span');
+        a.className = 'arrow'; a.textContent = '→ ';
+        w.append(a, s);
+        el.append(w);
+      } else {
+        el.append(s);
+      }
     };
     add('art', `Artwork ${size(p.artWMm, p.artHMm)}`, 'Size of the file as supplied');
-    add('arrow', '→');
-    add('strong', `Trim ${size(p.wMm, p.hMm)}`, `Trim from ${p.from}`);
-    add('arrow', '→');
-    add('bled', `With bleed ${size(p.wMm + b, p.hMm + b)}`);
+    add('strong', `Trim ${size(p.wMm, p.hMm)}`, `Trim from ${p.from}`, true);
+    add('bled', `With bleed ${size(p.wMm + b, p.hMm + b)}`, null, true);
     if (entry.pages.length > 1) add('pages', mixed ? `page 1 of ${entry.pages.length}, sizes vary` : `${entry.pages.length} pages`);
   }
 
@@ -787,13 +827,37 @@ const Preview = (() => {
     a.href = entry.url; a.download = outName(entry.file.name);
     document.body.appendChild(a); a.click(); a.remove();
   }
-  function remove(entry) {
-    files.splice(files.indexOf(entry), 1);
-    entry.el.remove();
-    setUrls(entry, null, null);
-    document.body.classList.toggle('has-files', files.length > 0);
-    if (selected === entry) select(files[0] || null);
+  let removed = null;
+  function clearUndo() {
+    if (removed) { setUrls(removed.entry, null, null); removed = null; }
+    $('undoBar').hidden = true;
   }
+  function remove(entry) {
+    clearUndo();
+    const idx = files.indexOf(entry);
+    if (idx < 0) return;
+    files.splice(idx, 1);
+    entry.el.remove();
+    removed = { entry, idx };
+    $('undoMsg').textContent = `Removed ${entry.file.name}.`;
+    $('undoBar').hidden = false;
+    document.body.classList.toggle('has-files', files.length > 0);
+    if (selected === entry) select(files[Math.min(idx, files.length - 1)] || null);
+  }
+  $('undoBtn').onclick = () => {
+    if (!removed) return;
+    const { entry, idx } = removed;
+    removed = null;
+    $('undoBar').hidden = true;
+    const pos = Math.min(idx, files.length);
+    files.splice(pos, 0, entry);
+    const list = $('list');
+    list.insertBefore(entry.el, list.children[pos] || null);
+    document.body.classList.add('has-files');
+    select(entry);
+    process(entry);
+  };
+  $('undoDismiss').onclick = clearUndo;
   // Called straight away on any edit: the current output no longer matches the
   // settings, so it can't be downloaded until the re-run (after the debounce) finishes.
   function markStale(list) {
@@ -860,6 +924,11 @@ const Preview = (() => {
   // entries go at the top. Each browser sees the entries it hasn't seen once, on opening the page; a browser that
   // has never seen any gets the newest only.
   const NOTES = [
+    { id: '2026-12-03', date: '3 Dec 2026', items: [
+      'Keyboard access: the drop area, Mirror/Stretch, Auto/Custom, 1/2-page switches and file list can now all be reached and used from the keyboard.',
+      'Narrow windows, phones and 200% zoom now fit the screen without horizontal scrolling.',
+      'Higher contrast on the Download button and error messages in dark mode, and an Undo button when you remove a file.',
+    ] },
     { id: '2026-10-20', date: '20 Oct 2026', items: [
       'This "What\'s new" box: it shows once after each update. Open it again any time from Help.',
       'New warning when the artwork stops just short of the trim (a hairline white gap along an edge). Mirrored bleed doubles a gap like that, so it can show as a white line after cutting. The file isn\'t changed; check the original artwork.',
@@ -888,10 +957,12 @@ const Preview = (() => {
   $('newsAll').onclick = () => showNews(NOTES);
   {
     let seen = null; try { seen = localStorage.getItem(NEWS_KEY); } catch (e) {}
-    const i = NOTES.findIndex((n) => n.id === seen);
-    const unseen = i < 0 ? NOTES.slice(0, 1) : NOTES.slice(0, i);
-    if (unseen.length) showNews(unseen);
-    // Seen once it has been shown, whether or not it's closed with the button.
+    if (seen) {
+      const i = NOTES.findIndex((n) => n.id === seen);
+      const unseen = i < 0 ? NOTES.slice(0, 1) : NOTES.slice(0, i);
+      if (unseen.length) showNews(unseen);
+    }
+    // Seen once it has been shown (or on a brand-new browser), whether or not it's closed with the button.
     try { localStorage.setItem(NEWS_KEY, NOTES[0].id); } catch (e) {}
   }
   document.addEventListener('keydown', (e) => {
