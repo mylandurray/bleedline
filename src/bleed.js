@@ -380,17 +380,14 @@
     return error ? { error } : { lines };
   }
 
-  // Look for printer's crop marks: short lines that extend the trim edges out into the
-  // margin at each corner. Returns { x0, y0, x1, y1, score } in page space (score = marks
-  // found, 7 or 8), or null. A false trim crops the artwork, so anything doubtful is null;
-  // `diag.reason` is then 'complex', 'unreadable' or 'ambiguous' when that's why.
-  function findCropMarks(PDFLib, page, media, diag = {}) {
-    const got = collectLines(PDFLib, page);
-    if (got.error) { diag.reason = got.error; return null; }
-    const all = got.lines;
-    const tol = 0.15, minL = 2 * MM, maxL = 40 * MM, reach = 25 * MM, maxW = 1.5, edgeTol = 0.5;
+  // Validate a set of axis-aligned line segments against the 5 crop-mark rules.
+  // Returns { x0, y0, x1, y1, score } in page space (score = 7 or 8), or null.
+  // `diag.reason` is set to 'complex' or 'ambiguous' when that's why.
+  function findCropMarksFromLines(all, media, diag = {}, cfg = {}) {
+    const tol = cfg.tol != null ? cfg.tol : 0.15;
+    const minL = 2 * MM, maxL = 40 * MM, reach = 25 * MM, maxW = cfg.maxW != null ? cfg.maxW : 1.5, edgeTol = 0.5;
     const conc = 0.5 * MM;
-    // Mark-like: 2-40 mm long and no heavier than 1.5 pt (rule 5).
+    // Mark-like: 2-40 mm long and no heavier than maxW (rule 5).
     const V = [], H = [];
     for (const l of all) if (l.b - l.a >= minL && l.b - l.a <= maxL && l.w <= maxW) (l.v ? V : H).push(l);
     const marky = V.concat(H);
@@ -403,7 +400,8 @@
       const gs = [];
       for (const l of byP(L)) {
         const g = gs[gs.length - 1];
-        if (g && Math.abs(l.p - g.p) < tol) g.ls.push(l); else gs.push({ p: l.p, ls: [l] });
+        if (g && Math.abs(l.p - g.p) < tol) { g.ls.push(l); g.sum += l.p; g.p = g.sum / g.ls.length; }
+        else gs.push({ p: l.p, sum: l.p, ls: [l] });
       }
       return gs.filter((g) => g.p > lo && g.p < hi);
     };
@@ -477,7 +475,7 @@
       const ok = area >= 0.5 * W * Hh &&
         drawn(allH, c.y0, c.x0, c.x1) <= 2 * MM && drawn(allH, c.y1, c.x0, c.x1) <= 2 * MM &&
         drawn(allV, c.x0, c.y0, c.y1) <= 2 * MM && drawn(allV, c.x1, c.y0, c.y1) <= 2 * MM &&
-        !crossesIn(c);
+        !crossesIn(c) && (!cfg.edgeCheck || cfg.edgeCheck(c));
       cands.push({ c, score: used.length, used, ok });
     }
 
@@ -502,6 +500,191 @@
     }
     const { x0, y0, x1, y1 } = inner.c;
     return { x0, y0, x1, y1, score: top };
+  }
+
+  // Look for printer's crop marks: short lines that extend the trim edges out into the
+  // margin at each corner. Returns { x0, y0, x1, y1, score } in page space (score = marks
+  // found, 7 or 8), or null. A false trim crops the artwork, so anything doubtful is null;
+  // `diag.reason` is then 'complex', 'unreadable' or 'ambiguous' when that's why.
+  function findCropMarks(PDFLib, page, media, diag = {}) {
+    const got = collectLines(PDFLib, page);
+    if (got.error) { diag.reason = got.error; return null; }
+    return findCropMarksFromLines(got.lines, media, diag);
+  }
+
+  // Look for rasterised crop marks in an RGBA (or RGB) pixel buffer covering `viewBox` (defaults
+  // to `media`), top-down row-major. Scans the four corner margins for thin dark strokes isolated
+  // on light background and validates them with the same rules as findCropMarks.
+  function findRasterCropMarks(pixels, pxW, pxH, media, diag = {}, viewBox = media) {
+    if (!pixels || pxW < 64 || pxH < 64) return null;
+    const stride = pixels.length === pxW * pxH * 3 ? 3 : 4;
+    if (pixels.length < pxW * pxH * stride) return null;
+    const vbW = viewBox.x1 - viewBox.x0, vbH = viewBox.y1 - viewBox.y0;
+    if (!(vbW > 0 && vbH > 0)) return null;
+    const ptPerPxX = vbW / pxW, ptPerPxY = vbH / pxH;
+    // Too coarse (< ~72 dpi) to tell thin crop marks from borders reliably.
+    if (ptPerPxX > 1.1 || ptPerPxY > 1.1) return null;
+
+    const lum = (x, y) => {
+      const i = (y * pxW + x) * stride;
+      const l = (pixels[i] * 77 + pixels[i + 1] * 150 + pixels[i + 2] * 29) >> 8;
+      if (stride === 3) return l;
+      const a = pixels[i + 3];
+      return a === 255 ? l : 255 - (((255 - l) * a) >> 8);
+    };
+
+    const DARK = 210, BG = 200, CONTRAST = 50;
+    const minL = 2 * MM, maxL = 40 * MM, maxW = 1.65;
+    const sx = Math.min(pxW, Math.ceil(pxW * 0.36));
+    const sy = Math.min(pxH, Math.ceil(pxH * 0.36));
+    const xZones = sx * 2 >= pxW ? [[0, pxW]] : [[0, sx], [pxW - sx, pxW]];
+    const yZones = sy * 2 >= pxH ? [[0, pxH]] : [[0, sy], [pxH - sy, pxH]];
+    const lines = [];
+
+    // Scan one corner box for vertical (vert=true) or horizontal (vert=false) isolated thin dark strokes.
+    const scanBox = (vert, x0, x1, y0, y1) => {
+      const u0 = vert ? y0 : x0, u1 = vert ? y1 : x1; // axis along the stroke
+      const v0 = vert ? x0 : y0, v1 = vert ? x1 : y1; // axis across the stroke
+      const vMax = vert ? pxW : pxH;
+      const ptAcross = vert ? ptPerPxX : ptPerPxY;
+      const ptAlong = vert ? ptPerPxY : ptPerPxX;
+      const maxSpan = Math.max(4, Math.ceil(1.5 / ptAcross) + 2);
+      const getL = vert ? (u, v) => lum(v, u) : (u, v) => lum(u, v);
+      const active = [];
+
+      const flush = (r) => {
+        const lenPx = r.u1 - r.u0 + 1;
+        const lenPt = lenPx * ptAlong;
+        if (lenPt < minL || lenPt > maxL) return;
+        if (r.count / lenPx < 0.85) return;
+        const avgW = (r.sumW / r.count) * ptAcross;
+        if (avgW > maxW) return;
+        const c = r.sumC / r.count;
+        if (vert) {
+          lines.push({
+            v: true,
+            p: viewBox.x0 + c * ptPerPxX,
+            a: viewBox.y1 - (r.u1 + 1) * ptPerPxY,
+            b: viewBox.y1 - r.u0 * ptPerPxY,
+            w: avgW,
+          });
+        } else {
+          lines.push({
+            v: false,
+            p: viewBox.y1 - c * ptPerPxY,
+            a: viewBox.x0 + r.u0 * ptPerPxX,
+            b: viewBox.x0 + (r.u1 + 1) * ptPerPxX,
+            w: avgW,
+          });
+        }
+      };
+
+      for (let u = u0; u < u1; u++) {
+        // Retire runs that have not been extended recently.
+        for (let i = active.length - 1; i >= 0; i--) {
+          if (u - active[i].u1 > 2) { flush(active[i]); active.splice(i, 1); }
+        }
+        let v = Math.max(2, v0);
+        const vEnd = Math.min(vMax - 2, v1);
+        while (v < vEnd) {
+          if (getL(u, v) >= DARK) { v++; continue; }
+          const rStart = v;
+          let minVal = 255;
+          while (v < vEnd && getL(u, v) < DARK) {
+            const val = getL(u, v);
+            if (val < minVal) minVal = val;
+            v++;
+          }
+          const rEnd = v - 1;
+          const span = rEnd - rStart + 1;
+          if (span > maxSpan) continue;
+          // Require light background immediately flanking both sides of the stroke.
+          const leftBg = Math.max(getL(u, rStart - 1), getL(u, rStart - 2));
+          const rightBg = Math.max(getL(u, rEnd + 1), getL(u, rEnd + 2));
+          const flank = Math.min(leftBg, rightBg);
+          if (flank < BG || minVal > flank - CONTRAST) continue;
+          const bg = (leftBg + rightBg) / 2;
+          let sumWt = 0, sumPos = 0;
+          for (let k = rStart; k <= rEnd; k++) {
+            const wt = Math.max(0, bg - getL(u, k));
+            sumWt += wt;
+            sumPos += wt * (k + 0.5);
+          }
+          if (!(sumWt > 0)) continue;
+          const c = sumPos / sumWt;
+          const effW = sumWt / Math.max(1, bg - minVal);
+          // Match to an existing active run at the same cross-position.
+          let best = null, bestD = 1.25;
+          for (const r of active) {
+            if (r.u1 === u) continue;
+            const d = Math.abs(c - r.sumC / r.count);
+            if (d < bestD) { bestD = d; best = r; }
+          }
+          if (best) {
+            best.u1 = u;
+            best.sumC += c;
+            best.sumW += effW;
+            best.count++;
+          } else {
+            active.push({ u0: u, u1: u, sumC: c, sumW: effW, count: 1 });
+          }
+        }
+      }
+      for (const r of active) flush(r);
+    };
+
+    for (const [x0, x1] of xZones) {
+      for (const [y0, y1] of yZones) {
+        scanBox(true, x0, x1, y0, y1);
+        scanBox(false, x0, x1, y0, y1);
+      }
+    }
+    if (lines.length < 7) return null;
+
+    // Pixel-level Rule 2: reject candidates that have a thin isolated line drawn along a trim edge
+    // (like a dieline or box border). Filled artwork blocks touching the trim are dark on one side,
+    // not flanked by light pixels on both sides, so they are allowed.
+    const edgeDrawn = (vert, p, lo, hi) => {
+      const ptAcross = vert ? ptPerPxX : ptPerPxY;
+      const ptAlong = vert ? ptPerPxY : ptPerPxX;
+      const maxHalf = Math.max(2, Math.ceil((1.5 / ptAcross) / 2) + 2);
+      const pv = vert
+        ? Math.round((p - viewBox.x0) / ptPerPxX - 0.5)
+        : Math.round((viewBox.y1 - p) / ptPerPxY - 0.5);
+      const vMax = vert ? pxW : pxH;
+      if (pv < maxHalf + 1 || pv >= vMax - maxHalf - 1) return false;
+      const uStart = Math.max(0, Math.ceil(vert ? (viewBox.y1 - hi) / ptPerPxY : (lo - viewBox.x0) / ptPerPxX));
+      const uEnd = Math.min(vert ? pxH : pxW, Math.floor(vert ? (viewBox.y1 - lo) / ptPerPxY : (hi - viewBox.x0) / ptPerPxX));
+      const getL = vert ? (u, v) => lum(v, u) : (u, v) => lum(u, v);
+      const limit = Math.ceil((2 * MM) / ptAlong);
+      let hits = 0;
+      for (let u = uStart; u < uEnd; u++) {
+        let minCore = 255;
+        for (let d = -1; d <= 1; d++) {
+          const val = getL(u, pv + d);
+          if (val < minCore) minCore = val;
+        }
+        if (minCore >= DARK) continue;
+        let leftBg = 0, rightBg = 0;
+        for (let d = 2; d <= maxHalf + 1; d++) {
+          const lv = getL(u, pv - d), rv = getL(u, pv + d);
+          if (lv > leftBg) leftBg = lv;
+          if (rv > rightBg) rightBg = rv;
+        }
+        const flank = Math.min(leftBg, rightBg);
+        if (flank >= BG && minCore <= flank - CONTRAST) {
+          if (++hits > limit) return true;
+        }
+      }
+      return false;
+    };
+
+    const edgeCheck = (c) =>
+      !edgeDrawn(false, c.y0, c.x0, c.x1) && !edgeDrawn(false, c.y1, c.x0, c.x1) &&
+      !edgeDrawn(true, c.x0, c.y0, c.y1) && !edgeDrawn(true, c.x1, c.y0, c.y1);
+
+    const tol = Math.max(0.5, 1.5 * Math.max(ptPerPxX, ptPerPxY));
+    return findCropMarksFromLines(lines, media, diag, { tol, maxW, edgeCheck });
   }
 
   // ---------- PDF/X, PDF/A and file identity ----------
@@ -800,7 +983,8 @@
       }
 
       const pages = src.getPages();
-      pages.forEach((p, idx) => {
+      for (let idx = 0; idx < pages.length; idx++) {
+        const p = pages[idx];
         const pn = pages.length > 1 ? `Page ${idx + 1}: ` : '';
         const node = p.node;
 
@@ -837,7 +1021,7 @@
         const noTrim = rawTrim ? 'the TrimBox is the same as the page (no trim set)' : 'no TrimBox';
         const rot = p.getRotation().angle || 0;
         const quarter = ((rot % 180) + 180) % 180 === 90;
-        let found = null, tooBig = false, keep = false;
+        let found = null, foundRaster = false, tooBig = false, keep = false;
         const diag = {};
         if (custom) {
           // Manual size, as seen on screen, centred on the page's trim/crop area.
@@ -849,9 +1033,16 @@
             { tooBig = true; warn(`${pn}the trim size set is bigger than the page; the edges will be blank.`); }
         } else if (!hasTrim) {
           try { found = findCropMarks(PDFLib, p, media, diag); } catch (e) { found = null; diag.reason = 'unreadable'; }
+          if (!found && diag.reason !== 'ambiguous' && typeof opts.rasterCropMarks === 'function') {
+            const rDiag = {};
+            try { found = await opts.rasterCropMarks(idx, media, rDiag); } catch (e) { found = null; }
+            if (found) foundRaster = true;
+            else if (rDiag.reason && !diag.reason) diag.reason = rDiag.reason;
+          }
           if (found) {
             box = { x0: found.x0, y0: found.y0, x1: found.x1, y1: found.y1 };
-            warn(`${pn}${noTrim}; trim of ${mm(box.x1 - box.x0)} × ${mm(box.y1 - box.y0)} mm found from the crop marks on the page` +
+            const srcLabel = foundRaster ? 'rasterised crop marks' : 'the crop marks';
+            warn(`${pn}${noTrim}; trim of ${mm(box.x1 - box.x0)} × ${mm(box.y1 - box.y0)} mm found from ${srcLabel} on the page` +
               (found.score < 8 ? ` (${found.score} of 8 marks).` : '.'));
           }
         }
@@ -927,10 +1118,10 @@
         const vh = Math.min(crop.y1, media.y1) - Math.max(crop.y0, media.y0);
         s.artW = quarter ? vh : vw;
         s.artH = quarter ? vw : vh;
-        s.from = custom ? 'set by hand' : found ? 'crop marks' : hasTrim ? 'TrimBox' : 'page size';
+        s.from = custom ? 'set by hand' : found ? (foundRaster ? 'rasterised crop marks' : 'crop marks') : hasTrim ? 'TrimBox' : 'page size';
         const group = node.get(N('Group'));
         if (group) s.group = copier.copy(group);
-      });
+      }
     } else {
       const img = kind === 'png' ? await embedPng(srcBytes) : embedJpeg(srcBytes);
       // The file's own dpi always wins; imageDpi is only for images that have none saved.
@@ -946,15 +1137,27 @@
       const W = ((swap ? img.height : img.width) / dpi) * 72;
       const H = ((swap ? img.width : img.height) / dpi) * 72;
       if (img.orientation > 1) warn(`Rotated/flipped to match the camera orientation tag (EXIF ${img.orientation}).`);
-      let base = orientMatrix(img.orientation, W, H), tw = W, th = H;
+      let base = orientMatrix(img.orientation, W, H), tw = W, th = H, imgFound = null;
       if (custom) {
         // Manual trim: centred on the image (anything outside it is treated as existing bleed).
         tw = custom.w; th = custom.h;
         base = mul(base, [1, 0, 0, 1, (tw - W) / 2, (th - H) / 2]);
         warn(`Trim set by hand to ${mm(tw)} × ${mm(th)} mm, centred on the image.`);
         if (tw > W + 0.3 || th > H + 0.3) warn('The trim size set is bigger than the image; the edges will be blank.');
+      } else if (typeof opts.rasterCropMarks === 'function') {
+        const rDiag = {};
+        try { imgFound = await opts.rasterCropMarks(0, { x0: 0, y0: 0, x1: W, y1: H }, rDiag); } catch (e) { imgFound = null; }
+        if (imgFound) {
+          tw = imgFound.x1 - imgFound.x0;
+          th = imgFound.y1 - imgFound.y0;
+          base = mul(base, [1, 0, 0, 1, -imgFound.x0, -imgFound.y0]);
+          warn(`Trim of ${mm(tw)} × ${mm(th)} mm found from rasterised crop marks in the image` +
+            (imgFound.score < 8 ? ` (${imgFound.score} of 8 marks).` : '.'));
+        } else if (rDiag.reason === 'ambiguous') {
+          warn('Found more than one possible set of crop marks in the image (set the trim size by hand).');
+        }
       }
-      sources.push({ ref: img.ref, base, W: tw, H: th, artW: W, artH: H, from: custom ? 'set by hand' : 'image size' });
+      sources.push({ ref: img.ref, base, W: tw, H: th, artW: W, artH: H, from: custom ? 'set by hand' : imgFound ? 'rasterised crop marks' : 'image size' });
     }
     checkSizes(sources, warn);
 
@@ -1160,7 +1363,7 @@
     return out.join(', ');
   }
 
-  const api = { addBleed, validateOpts, MM, parseJpeg, parsePng, findCropMarks, edgeLine };
+  const api = { addBleed, validateOpts, MM, parseJpeg, parsePng, findCropMarks, findRasterCropMarks, edgeLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Bleedline = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -466,7 +466,59 @@ const Preview = (() => {
     }
     return found;
   }
-  return { show, setHide, checkEdges };
+  // Raster crop-mark scanner: lazily opens a PDF (via PDF.js) or decodes a JPG/PNG onto an offscreen
+  // canvas and runs Bleedline.findRasterCropMarks. Only called when TrimBox and vector marks are absent.
+  function rasterScanner(bytes, kind) {
+    let tk = null, docPromise = null;
+    async function scan(idx, media, diag) {
+      if (kind === 'pdf') {
+        await start();
+        if (failed) return null;
+        if (!docPromise) {
+          tk = lib.getDocument({ data: bytes.slice(), worker, BinaryDataFactory: Embedded, useWorkerFetch: false });
+          docPromise = tk.promise;
+        }
+        const d = await docPromise;
+        const page = await d.getPage(idx + 1);
+        try {
+          const w = media.x1 - media.x0, h = media.y1 - media.y0;
+          const S = Math.min(240 / 72, 2400 / Math.max(w, h));
+          const vp = page.getViewport({ scale: S, rotation: 0 });
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(vp.width));
+          c.height = Math.max(1, Math.round(vp.height));
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, c.width, c.height);
+          await page.render({ canvas: c, viewport: vp, intent: 'print' }).promise;
+          const px = ctx.getImageData(0, 0, c.width, c.height).data;
+          const vb = vp.viewBox;
+          const viewBox = vb && vb.length === 4 ? { x0: vb[0], y0: vb[1], x1: vb[2], y1: vb[3] } : media;
+          return Bleedline.findRasterCropMarks(px, c.width, c.height, media, diag, viewBox);
+        } finally {
+          page.cleanup();
+        }
+      }
+      const blob = new Blob([bytes], { type: kind === 'png' ? 'image/png' : 'image/jpeg' });
+      const bmp = await createImageBitmap(blob);
+      try {
+        const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(bmp.width * s));
+        c.height = Math.max(1, Math.round(bmp.height * s));
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(bmp, 0, 0, c.width, c.height);
+        const px = ctx.getImageData(0, 0, c.width, c.height).data;
+        return Bleedline.findRasterCropMarks(px, c.width, c.height, media, diag);
+      } finally {
+        bmp.close();
+      }
+    }
+    return { scan, close() { if (tk) { tk.destroy(); tk = null; docPromise = null; } } };
+  }
+  return { show, setHide, checkEdges, rasterScanner };
 })();
 </script>
 <script>/*PDFLIB*/</script>
@@ -616,7 +668,26 @@ const Preview = (() => {
     try {
       const bytes = new Uint8Array(await entry.file.arrayBuffer());
       if (run !== entry.run) return;
-      const res = await Bleedline.addBleed(PDFLib, bytes, entry.kind, opts);
+      if (!entry.rasterCache) entry.rasterCache = new Map();
+      const scanner = Preview.rasterScanner(bytes, entry.kind);
+      const rasterCropMarks = async (idx, media, diag) => {
+        const key = `${idx}:${(media.x1 - media.x0).toFixed(2)}:${(media.y1 - media.y0).toFixed(2)}`;
+        if (entry.rasterCache.has(key)) {
+          const hit = entry.rasterCache.get(key);
+          if (hit.reason) diag.reason = hit.reason;
+          return hit.found;
+        }
+        if (run !== entry.run) return null;
+        const found = await scanner.scan(idx, media, diag);
+        entry.rasterCache.set(key, { found, reason: diag.reason });
+        return found;
+      };
+      let res;
+      try {
+        res = await Bleedline.addBleed(PDFLib, bytes, entry.kind, { ...opts, rasterCropMarks });
+      } finally {
+        scanner.close();
+      }
       if (run !== entry.run) return;
       const blob = (r) => URL.createObjectURL(new Blob([r.bytes], { type: 'application/pdf' }));
       setUrls(entry, blob(res), null);
@@ -661,7 +732,13 @@ const Preview = (() => {
     try {
       // A copy with only the trim area drawn: the same pixels inside the trim, 9x quicker to render.
       if (!res.pages.some((p) => p.geo.pieces)) return;
-      const centre = await Bleedline.addBleed(PDFLib, bytes, entry.kind, { ...opts, centreOnly: true });
+      const cachedRaster = entry.rasterCache ? (idx, media, diag) => {
+        const key = `${idx}:${(media.x1 - media.x0).toFixed(2)}:${(media.y1 - media.y0).toFixed(2)}`;
+        const hit = entry.rasterCache.get(key);
+        if (hit && hit.reason) diag.reason = hit.reason;
+        return hit ? hit.found : null;
+      } : undefined;
+      const centre = await Bleedline.addBleed(PDFLib, bytes, entry.kind, { ...opts, centreOnly: true, rasterCropMarks: cachedRaster });
       if (run !== entry.run) return;
       found = await Preview.checkEdges(centre.bytes, res.pages.map((p) => p.geo), () => run !== entry.run);
     } catch (e) { console.error('Edge check failed', e); return; }
